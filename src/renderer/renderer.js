@@ -30,6 +30,21 @@ const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 }[c]))
 
+const safeTaskId = (id) => {
+  const numericId = Number(id)
+  return Number.isSafeInteger(numericId) && numericId > 0 ? numericId : 0
+}
+
+const safePriority = (priority) => {
+  switch (priority) {
+    case 'baixa': return 'baixa'
+    case 'media': return 'media'
+    case 'alta': return 'alta'
+    case 'urgente': return 'urgente'
+    default: return 'media'
+  }
+}
+
 const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`
 
 const pad = (n) => String(n).padStart(2, '0')
@@ -264,7 +279,7 @@ const renderStats = () => {
 const checkButton = (task) => {
   const done = task.status === 'concluida'
   const label = `${done ? 'Reabrir' : 'Concluir'} tarefa: ${esc(task.title)}`
-  return `<button type="button" class="check ${done ? 'is-done' : ''}" data-action="toggle-done" data-id="${task.id}" aria-label="${label}" title="${done ? 'Reabrir' : 'Concluir'}">${icon('check')}</button>`
+  return `<button type="button" class="check ${done ? 'is-done' : ''}" data-action="toggle-done" data-id="${safeTaskId(task.id)}" aria-label="${label}" title="${done ? 'Reabrir' : 'Concluir'}">${icon('check')}</button>`
 }
 
 const renderHomeTasks = () => {
@@ -295,7 +310,7 @@ const renderHomeTasks = () => {
             <span>${esc(FOLDERS[task.folder] || task.folder)}</span>
           </span>
         </div>
-        <span class="badge ${task.priority}">${PRIORITIES[task.priority]}</span>
+        <span class="badge ${safePriority(task.priority)}">${PRIORITIES[safePriority(task.priority)]}</span>
       </li>`
   }).join('')
 }
@@ -389,13 +404,13 @@ const renderTable = () => {
           <span class="cell-title" title="${safeTitle}">${safeTitle}</span>
           <span class="cell-sub">${esc(FOLDERS[task.folder] || task.folder)}</span>
         </td>
-        <td><span class="badge ${task.priority}">${PRIORITIES[task.priority]}</span></td>
-        <td><select class="status-select" data-action-change="set-status" data-id="${task.id}" aria-label="Status de ${safeTitle}">${options}</select></td>
+        <td><span class="badge ${safePriority(task.priority)}">${PRIORITIES[safePriority(task.priority)]}</span></td>
+        <td><select class="status-select" data-action-change="set-status" data-id="${safeTaskId(task.id)}" aria-label="Status de ${safeTitle}">${options}</select></td>
         <td><span class="due ${due.cls}" title="${esc(due.title)}">${esc(due.label)}</span></td>
         <td>
           <div class="row-actions">
-            <button class="icon-btn" type="button" data-action="edit-task" data-id="${task.id}" aria-label="Editar ${safeTitle}" title="Editar">${icon('edit')}</button>
-            <button class="icon-btn danger" type="button" data-action="delete-task" data-id="${task.id}" aria-label="Apagar ${safeTitle}" title="Apagar">${icon('trash')}</button>
+            <button class="icon-btn" type="button" data-action="edit-task" data-id="${safeTaskId(task.id)}" aria-label="Editar ${safeTitle}" title="Editar">${icon('edit')}</button>
+            <button class="icon-btn danger" type="button" data-action="delete-task" data-id="${safeTaskId(task.id)}" aria-label="Apagar ${safeTitle}" title="Apagar">${icon('trash')}</button>
           </div>
         </td>
       </tr>`
@@ -417,17 +432,17 @@ const renderKanban = () => {
       const prev = STATUS_ORDER[columnIndex - 1]
       const next = STATUS_ORDER[columnIndex + 1]
       return `
-        <article class="kanban-card" draggable="true" data-id="${task.id}">
-          <button class="kanban-card-title" type="button" data-action="edit-task" data-id="${task.id}" title="Editar tarefa">${safeTitle}</button>
+        <article class="kanban-card" draggable="true" data-id="${safeTaskId(task.id)}">
+          <button class="kanban-card-title" type="button" data-action="edit-task" data-id="${safeTaskId(task.id)}" title="Editar tarefa">${safeTitle}</button>
           <div class="kanban-card-meta">
-            <span class="badge ${task.priority}">${PRIORITIES[task.priority]}</span>
+            <span class="badge ${safePriority(task.priority)}">${PRIORITIES[safePriority(task.priority)]}</span>
             <span class="due ${due.cls}" title="${esc(due.title)}">${esc(due.label)}</span>
           </div>
           <div class="kanban-card-foot">
             <span>${esc(FOLDERS[task.folder] || task.folder)}</span>
             <span class="card-moves">
-              ${prev ? `<button class="icon-btn" type="button" data-action="move-task" data-id="${task.id}" data-status="${prev}" aria-label="Mover ${safeTitle} para ${STATUSES[prev]}" title="Mover para ${STATUSES[prev]}">${icon('left')}</button>` : ''}
-              ${next ? `<button class="icon-btn" type="button" data-action="move-task" data-id="${task.id}" data-status="${next}" aria-label="Mover ${safeTitle} para ${STATUSES[next]}" title="Mover para ${STATUSES[next]}">${icon('right')}</button>` : ''}
+              ${prev ? `<button class="icon-btn" type="button" data-action="move-task" data-id="${safeTaskId(task.id)}" data-status="${prev}" aria-label="Mover ${safeTitle} para ${STATUSES[prev]}" title="Mover para ${STATUSES[prev]}">${icon('left')}</button>` : ''}
+              ${next ? `<button class="icon-btn" type="button" data-action="move-task" data-id="${safeTaskId(task.id)}" data-status="${next}" aria-label="Mover ${safeTitle} para ${STATUSES[next]}" title="Mover para ${STATUSES[next]}">${icon('right')}</button>` : ''}
             </span>
           </div>
         </article>`
@@ -449,7 +464,7 @@ const renderFocusTaskOptions = () => {
   const options = openTasks().sort(byDue)
   if (timer.taskId && !options.some((t) => t.id === timer.taskId)) timer.taskId = null
   const html = '<option value="">Sem tarefa específica</option>'
-    + options.map((t) => `<option value="${t.id}">${esc(t.title)}</option>`).join('')
+    + options.map((t) => `<option value="${safeTaskId(t.id)}">${esc(t.title)}</option>`).join('')
   $$('.js-focus-task').forEach((select) => {
     select.innerHTML = html
     select.value = timer.taskId ? String(timer.taskId) : ''
