@@ -31,6 +31,11 @@ const { app, BrowserWindow, ipcMain } = require('electron/main')
 // modulo embutido do Node, e nao um pacote do npm.
 const path = require('node:path')
 
+// Handlers de tarefas (tarefas:listar, tarefas:criar). Registrados abaixo, junto com o ping.
+const { registerTarefasHandlers } = require('./ipc/tarefas')
+const { registerCalendarioHandlers } = require('./ipc/calendario')
+const { registerUsuariosHandlers } = require('./ipc/usuarios')
+
 // Funcao que cria uma janela do app. Fica separada para podermos chamar de mais
 // de um lugar (na inicializacao e quando o app for reativado no macOS).
 const createWindow = () => {
@@ -38,8 +43,14 @@ const createWindow = () => {
   // dentro de um processo renderer proprio.
   const win = new BrowserWindow({
     // Tamanho inicial da janela, em pixels.
-    width: 800,
-    height: 600,
+    width: 1280,
+    height: 800,
+    // Abaixo deste tamanho o layout de colunas deixa de caber.
+    minWidth: 960,
+    minHeight: 640,
+    // Esconde o menu padrao (File, Edit...) e evita um flash branco ao abrir.
+    autoHideMenuBar: true,
+    backgroundColor: '#f5f6fb',
     // webPreferences controla o que a pagina dentro da janela pode fazer.
     // Os padroes do Electron ja sao seguros (contextIsolation ligado e
     // nodeIntegration desligado), entao so mexa aqui se souber o motivo.
@@ -69,6 +80,11 @@ app.whenReady().then(() => {
   // Os handlers precisam ser registrados antes de a janela abrir para que
   // estejam prontos quando a pagina fizer a primeira chamada.
   ipcMain.handle('ping', () => 'pong')
+
+  // Registra os handlers de tarefas (listar e criar) antes de abrir a janela.
+  registerTarefasHandlers()
+  registerCalendarioHandlers()
+  registerUsuariosHandlers()
 
   // Abre a primeira janela do app.
   createWindow()

@@ -5,13 +5,19 @@
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron .",
+    "start-db": "docker compose up -d",
+    "end-db": "docker compose down -v",
     "test": "jest",
     "test:coverage": "jest --coverage"
   },
   "keywords": [],
   "type": "commonjs",
   "devDependencies": {
-    "electron": "^44.5.1",
+    "electron": "^44.9.1",
     "jest": "^30.5.2"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.9",
+    "mysql2": "^3.24.6"
   }
 }

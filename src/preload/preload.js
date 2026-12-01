@@ -65,6 +65,24 @@ contextBridge.exposeInMainWorld('stakper', {
   },
   ping: () => ipcRenderer.invoke('ping'),
   tarefas: {
-    listar: (payload) => ipcRenderer.invoke('tarefas:listar', payload)
+    listar: (payload) => ipcRenderer.invoke('tarefas:listar', payload),
+    criar: (payload) => ipcRenderer.invoke('tarefas:criar', payload),
+    remover: (payload) => ipcRenderer.invoke('tarefas:remover', payload),
+    arquivar: (payload) => ipcRenderer.invoke('tarefas:arquivar', payload)
+  },
+  usuarios: {
+    criar: (payload) => ipcRenderer.invoke('usuarios:criar', payload),
+    autenticar: (payload) => ipcRenderer.invoke('usuarios:autenticar', payload),
+    buscar: (payload) => ipcRenderer.invoke('usuarios:buscar', payload),
+    atualizar: (payload) => ipcRenderer.invoke('usuarios:atualizar', payload),
+    alterarSenha: (payload) => ipcRenderer.invoke('usuarios:alterar-senha', payload),
+    desativar: (payload) => ipcRenderer.invoke('usuarios:desativar', payload)
+  },
+  calendario: {
+    listar: (payload) => ipcRenderer.invoke('calendario:listar', payload),
+    criar: (payload) => ipcRenderer.invoke('calendario:criar', payload),
+    associarTarefa: (payload) => ipcRenderer.invoke('calendario:associar-tarefa', payload),
+    atualizar: (payload) => ipcRenderer.invoke('calendario:atualizar', payload),
+    remover: (payload) => ipcRenderer.invoke('calendario:remover', payload)
   }
 })
