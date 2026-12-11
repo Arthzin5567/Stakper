@@ -35,6 +35,7 @@ const path = require('node:path')
 const { registerTarefasHandlers } = require('./ipc/tarefas')
 const { registerCalendarioHandlers } = require('./ipc/calendario')
 const { registerUsuariosHandlers } = require('./ipc/usuarios')
+const { registerSessoesHandlers } = require('./ipc/sessoes')
 
 // Funcao que cria uma janela do app. Fica separada para podermos chamar de mais
 // de um lugar (na inicializacao e quando o app for reativado no macOS).
@@ -85,6 +86,7 @@ app.whenReady().then(() => {
   registerTarefasHandlers()
   registerCalendarioHandlers()
   registerUsuariosHandlers()
+  registerSessoesHandlers()
 
   // Abre a primeira janela do app.
   createWindow()

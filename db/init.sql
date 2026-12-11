@@ -3,11 +3,8 @@
 -- SGBD: MySQL 8.0+
 -- =====================================================================
 
-CREATE DATABASE IF NOT EXISTS Stakper
-    CHARACTER SET utf8mb4
-    COLLATE utf8mb4_unicode_ci;
-
-USE Stakper;
+-- O Compose seleciona o schema com MYSQL_DATABASE (derivado de DB_NAME).
+-- O entrypoint do MySQL executa este arquivo dentro desse schema.
 
 -- ---------------------------------------------------------------------
 -- Tabela: usuario
@@ -60,12 +57,14 @@ CREATE TABLE IF NOT EXISTS tarefa (
     id_usuario BIGINT NOT NULL,
     titulo VARCHAR(150) NOT NULL,
     descricao TEXT,
+    pasta VARCHAR(30) NOT NULL DEFAULT 'universidade',
     data_criacao TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     data_limite TIMESTAMP NULL,
     prioridade ENUM('baixa', 'media', 'alta', 'urgente') NOT NULL DEFAULT 'media',
     status ENUM('nao_iniciada', 'em_progresso', 'concluida', 'bloqueada', 'cancelada') NOT NULL DEFAULT 'nao_iniciada',
     concluida_em TIMESTAMP NULL,
-    chave_idempotencia VARCHAR(100) NOT NULL,
+    chave_idempotencia VARCHAR(100) NULL,
+    arquivada_em TIMESTAMP NULL,
     
     CONSTRAINT pk_tarefa PRIMARY KEY (id_tarefa),
     CONSTRAINT fk_tarefa_usuario FOREIGN KEY (id_usuario) 
@@ -89,6 +88,14 @@ CREATE TABLE IF NOT EXISTS evento_calendario (
     CONSTRAINT fk_evento_usuario FOREIGN KEY (id_usuario) 
         REFERENCES usuario (id_usuario) ON DELETE CASCADE,
     CONSTRAINT ck_evento_data_fim CHECK (data_fim IS NULL OR data_fim >= data_inicio)
+) ENGINE = InnoDB;
+
+CREATE TABLE IF NOT EXISTS tarefa_calendario (
+    id_tarefa BIGINT NOT NULL,
+    data DATE NOT NULL,
+    PRIMARY KEY (id_tarefa, data),
+    CONSTRAINT fk_tarefa_calendario_tarefa FOREIGN KEY (id_tarefa)
+        REFERENCES tarefa (id_tarefa) ON DELETE CASCADE
 ) ENGINE = InnoDB;
 
 -- ---------------------------------------------------------------------

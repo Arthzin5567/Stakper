@@ -68,7 +68,8 @@ contextBridge.exposeInMainWorld('stakper', {
     listar: (payload) => ipcRenderer.invoke('tarefas:listar', payload),
     criar: (payload) => ipcRenderer.invoke('tarefas:criar', payload),
     remover: (payload) => ipcRenderer.invoke('tarefas:remover', payload),
-    arquivar: (payload) => ipcRenderer.invoke('tarefas:arquivar', payload)
+    arquivar: (payload) => ipcRenderer.invoke('tarefas:arquivar', payload),
+    atualizar: (payload) => ipcRenderer.invoke('tarefas:atualizar', payload)
   },
   usuarios: {
     criar: (payload) => ipcRenderer.invoke('usuarios:criar', payload),
@@ -84,5 +85,9 @@ contextBridge.exposeInMainWorld('stakper', {
     associarTarefa: (payload) => ipcRenderer.invoke('calendario:associar-tarefa', payload),
     atualizar: (payload) => ipcRenderer.invoke('calendario:atualizar', payload),
     remover: (payload) => ipcRenderer.invoke('calendario:remover', payload)
+  },
+  sessoes: {
+    listar: (payload) => ipcRenderer.invoke('sessoes:listar', payload),
+    registrar: (payload) => ipcRenderer.invoke('sessoes:registrar', payload)
   }
 })

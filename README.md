@@ -14,8 +14,7 @@ Gerenciador de tarefas pessoais para estudantes, com temporizador Pomodoro nativ
 
 </div>
 
-<!-- Adicione capturas de tela em docs/assets/ e referencie aqui, por exemplo:
-![Tela inicial](docs/assets/home.png) -->
+<!-- Adicione capturas de tela do aplicativo nesta área quando estiverem disponíveis. -->
 
 ## Sumário
 
@@ -66,10 +65,10 @@ O projeto é desenvolvido por estudantes como parte das disciplinas de **Startup
 | Quadro Kanban (arrastar e soltar ou usar as setas) | Disponível na interface |
 | Temporizador Pomodoro configurável: foco de 10 a 180 minutos, pausas de 5 a 60 minutos, atalhos de 25, 50 e 90 minutos | Disponível na interface |
 | Modo foco em tela cheia, com a tarefa em andamento | Disponível na interface |
-| Tela inicial com estatísticas, próximas tarefas, semana e agenda do dia (dados de exemplo por enquanto) | Disponível na interface |
-| Perfil do usuário e objetivo semanal | Disponível na interface (dados locais) |
+| Tela inicial com estatísticas, próximas tarefas, semana e agenda do dia | Disponível |
+| Perfil do usuário e objetivo semanal | Dados principais no banco; curso, semestre e objetivo ficam locais por usuário |
 | Atalhos: `Ctrl + N` para nova tarefa e `Esc` para sair do modo foco | Disponível |
-| Persistência em banco MySQL (handlers de tarefas, calendário e usuários prontos) | Em integração: a interface ainda guarda os dados localmente |
+| Persistência em banco MySQL | Integrada para usuários, tarefas, eventos e sessões de foco |
 | Aba de calendário com as tarefas em seus prazos | Planejada |
 | Notificações: lista no aplicativo e integração com o sistema operacional (Windows, Linux e macOS) | Planejada |
 | Plano gratuito com anúncios e plano pago sem anúncios | Planejada |
@@ -103,18 +102,23 @@ Stakper/
 │   ├── main/
 │   │   ├── main.js            # Ponto de entrada: janela e registro dos handlers
 │   │   ├── db/pool.js         # Pool de conexões do MySQL
-│   │   └── ipc/               # Handlers: tarefas, calendário, usuários e helpers
+│   │   └── ipc/               # Handlers: tarefas, calendário, usuários, foco e helpers
 │   ├── preload/
 │   │   └── preload.js         # Expõe window.stakper para a tela
 │   └── renderer/
 │       ├── index.html         # Estrutura da interface
+│       ├── api.js             # Tratamento das respostas IPC
 │       ├── renderer.js        # Lógica da interface
 │       ├── styles.css         # Estilos
 │       └── assets/            # Imagens e ícones
 ├── db/
-│   └── init.sql               # Criação das tabelas (executa na primeira inicialização)
-├── docs/                      # Documentação (guia do Electron e API)
+│   ├── init.sql               # Criação das tabelas (executa na primeira inicialização)
+│   └── migrations/            # Atualizações de schema para volumes existentes
+├── docs/                      # Guias de API, banco e histórico técnico
 ├── compose.yml                # MySQL via Docker Compose
+├── compose.linux-host.yml     # Override de rede para Linux sem suporte a veth
+├── scripts/                   # Inicialização do banco e testes black-box/integrados
+├── tests/                     # Testes Jest
 ├── .env.example               # Modelo das variáveis de ambiente
 └── package.json
 ```
@@ -128,7 +132,7 @@ git clone https://github.com/Arthzin5567/Stakper.git
 cd Stakper
 npm install
 cp .env.example .env          # Windows (PowerShell): Copy-Item .env.example .env
-docker compose up -d
+npm run start-db
 npm start
 ```
 
@@ -271,7 +275,7 @@ Confira os valores e ajuste se precisar (veja [Variáveis de ambiente](#variáve
 ### 4. Subir o banco de dados
 
 ```bash
-docker compose up -d
+npm run start-db
 docker compose ps
 docker compose logs -f db
 ```
@@ -288,10 +292,10 @@ npm start
 
 Marque cada item:
 
-- [ ] `docker compose ps` mostra o serviço `db` em execução, com a porta publicada igual à do `.env`.
+- [ ] `docker compose ps` mostra o serviço `db` em execução. No modo bridge, confira também a porta publicada; no modo host Linux, confira `DB_PORT` no `.env`.
 - [ ] `npm start` abre a janela do Stakper.
 - [ ] No DevTools (`Ctrl + Shift + I`, aba Console), `await window.stakper.ping()` devolve `'pong'`.
-- [ ] O banco tem as tabelas: `docker compose exec db mysql -uroot -p Stakper -e "SHOW TABLES;"` (a senha é a do `DB_PASSWORD`).
+- [ ] O banco tem as tabelas: `docker compose exec db mysql -uroot -p Stakper -e "SHOW TABLES;"` (a senha é a do `MYSQL_ROOT_PASSWORD`, ou `DB_PASSWORD` se ela estiver omitida).
 - [ ] Teste de conexão do aplicativo com o banco, a partir da raiz do projeto:
 
 ```bash
@@ -306,16 +310,18 @@ Definidas no arquivo `.env` (modelo em [`.env.example`](.env.example), sem crede
 
 | Variável | Obrigatória | Exemplo | Finalidade |
 |---|---|---|---|
+| `MYSQL_ROOT_PASSWORD` | Não | `troque-esta-senha-root` | Senha root inicial do container. Se omitida, o Compose usa `DB_PASSWORD` como fallback |
 | `DB_HOST` | Não | `127.0.0.1` | Endereço do MySQL usado pelo aplicativo. Se ausente, usa `localhost`. Com o Docker, use `127.0.0.1` |
-| `DB_PORT` | Sim | `3306` | Porta do MySQL **no seu computador**. O container sempre usa a 3306 internamente, e o Compose publica essa porta na que você definir |
-| `DB_USER` | Sim | `root` | Usuário com que o aplicativo se conecta |
-| `DB_PASSWORD` | Sim | `teste` | Senha do usuário. O Compose também a usa como senha do `root` do container na primeira inicialização |
+| `DB_PORT` | Sim | `3306` | Porta do MySQL no computador. No modo bridge é publicada para a porta 3306 do container; no override Linux o MySQL escuta diretamente nela |
+| `DB_USER` | Sim | `stakper_app` | Usuário de aplicação criado pelo container e usado pelo aplicativo |
+| `DB_PASSWORD` | Sim | `troque-esta-senha` | Senha do usuário de aplicação; também é o fallback da senha root do container |
 | `DB_NAME` | Sim | `Stakper` | Nome do banco criado no container e usado pelo aplicativo |
+| `DB_CONNECTION_LIMIT` | Não | `10` | Limite de conexões abertas pelo pool do aplicativo |
 
 Pontos de atenção:
 
 - O Docker Compose lê o `.env` da pasta para montar o `compose.yml`. **Sem o `.env`**, ele avisa que as variáveis não estão definidas e o container do MySQL não inicia.
-- A inicialização do banco acontece **uma única vez**, quando `db/data` está vazia. Mudar `DB_PASSWORD` ou `DB_NAME` depois **não** altera um banco já criado. Veja [Recomeçar o banco do zero](#recomeçar-o-banco-do-zero).
+- A inicialização do banco acontece **uma única vez**, quando `db/data` está vazia. Mudar `DB_PASSWORD` ou `DB_NAME` depois **não** altera um banco já criado. Para atualizar tabelas em um volume existente, aplique uma migração; não apague o banco apenas porque `init.sql` mudou.
 - Os valores de exemplo servem só para desenvolvimento. Fora do ambiente de desenvolvimento, use outro usuário e uma senha forte.
 - Nunca faça commit do `.env`.
 
@@ -323,12 +329,23 @@ Pontos de atenção:
 
 O MySQL roda em um container definido em [`compose.yml`](compose.yml), com imagem `mysql:9.7`. As tabelas são criadas pelo script [`db/init.sql`](db/init.sql) na primeira inicialização.
 
-Tabelas: `usuario`, `plano`, `assinatura`, `tarefa`, `evento_calendario`, `sessao_foco` e `notificacao`.
+A configuração base usa a bridge e publicação de portas do Docker, adequada ao
+Linux, macOS e Windows. `npm run start-db` seleciona um override específico no
+Linux para hosts cujo Docker não consegue criar interfaces `veth`; nesse modo,
+o MySQL fica limitado a `127.0.0.1` e à porta `DB_PORT`. Mantenha
+`DB_HOST=127.0.0.1` no `.env`.
+
+Tabelas: `usuario`, `plano`, `assinatura`, `tarefa`, `tarefa_calendario`, `evento_calendario`, `sessao_foco` e `notificacao`.
+
+Em bancos existentes criados antes desta integração, aplique uma vez o script
+[`db/migrations/001_integracao_app.sql`](db/migrations/001_integracao_app.sql)
+no schema configurado em `DB_NAME`. O `init.sql` só é executado automaticamente quando o
+volume do MySQL é criado pela primeira vez.
 
 ### Comandos do dia a dia
 
 ```bash
-docker compose up -d                 # iniciar
+npm run start-db                     # iniciar (seleciona o modo de rede por sistema)
 docker compose ps                    # ver o estado
 docker compose logs -f db            # acompanhar os logs
 docker compose stop                  # parar, mantendo os dados
@@ -360,7 +377,7 @@ sudo rm -rf db/data
 Remove-Item -Recurse -Force db\data
 ```
 
-Por fim, `docker compose up -d`. O `init.sql` roda de novo. Faça isso também sempre que o `init.sql` mudar.
+Por fim, rode `npm run start-db`. Como o volume está vazio, o `init.sql` será executado na inicialização. Para alterações futuras em bancos existentes, use um arquivo de migração.
 
 ## Integração com IA e chaves de API
 
@@ -378,7 +395,10 @@ O Stakper **não integra nenhum serviço de inteligência artificial**. Por isso
 |---|---|
 | `npm install` | Instala as dependências |
 | `npm start` | Abre o aplicativo (Electron) |
-| `npm test` | Ainda sem testes automatizados (veja [Testes](#testes)) |
+| `npm run start-db` | Inicia o MySQL usando a configuração apropriada ao sistema |
+| `npm test` | Executa os testes unitários e de handlers |
+| `npm run test:integration` | Executa também testes de escrita/leitura no MySQL configurado |
+| `npm run test:blackbox` | Abre uma janela Electron oculta e verifica interface e preload |
 
 ## Comunicação entre tela e backend (IPC)
 
@@ -386,9 +406,10 @@ A tela nunca acessa o banco. Ela chama funções expostas pelo preload em `windo
 
 | Domínio | Funções | Canais IPC |
 |---|---|---|
-| `tarefas` | `listar`, `criar`, `remover`, `arquivar` | `tarefas:listar`, `tarefas:criar`, `tarefas:remover`, `tarefas:arquivar` |
+| `tarefas` | `listar`, `criar`, `atualizar`, `remover`, `arquivar` | `tarefas:listar`, `tarefas:criar`, `tarefas:atualizar`, `tarefas:remover`, `tarefas:arquivar` |
 | `calendario` | `listar`, `criar`, `associarTarefa`, `atualizar`, `remover` | `calendario:listar`, `calendario:criar`, `calendario:associar-tarefa`, `calendario:atualizar`, `calendario:remover` |
 | `usuarios` | `criar`, `autenticar`, `buscar`, `atualizar`, `alterarSenha`, `desativar` | `usuarios:criar`, `usuarios:autenticar`, `usuarios:buscar`, `usuarios:atualizar`, `usuarios:alterar-senha`, `usuarios:desativar` |
+| `sessoes` | `listar`, `registrar` | `sessoes:listar`, `sessoes:registrar` |
 
 Toda resposta segue o mesmo formato:
 
@@ -409,7 +430,7 @@ await window.stakper.ping()
 await window.stakper.tarefas.listar({ idUsuario: 1 })
 ```
 
-A documentação detalhada dos endpoints está em [`docs/API.md`](docs/API.md), e o guia de como o Electron funciona neste projeto está em [`docs/GUIA-ELECTRON.md`](docs/GUIA-ELECTRON.md).
+Os contratos dos endpoints estão nos guias de [usuários](docs/GUIA-API-usuarios.md), [calendário](docs/GUIA-API-calendario.md) e [tarefas](docs/GUIA-API-catalogo-tarefas-listar.md). Os guias específicos de criação, remoção e arquivamento de tarefas também estão na pasta [`docs/`](docs/).
 
 ## Segurança
 
@@ -419,7 +440,7 @@ A documentação detalhada dos endpoints está em [`docs/API.md`](docs/API.md), 
 - **Senhas** guardadas apenas como hash (scrypt, módulo nativo do Node.js), e o login devolve a mesma mensagem para e-mail inexistente e senha errada.
 - **Segredos** ficam no `.env`, fora do Git.
 
-Observação: a autenticação da tela ainda é local até a integração com os handlers de usuários.
+Observação: cadastro e autenticação já usam os handlers de usuários e o MySQL. O processo principal ainda não mantém uma sessão autenticada; os handlers recebem `idUsuario` nos payloads IPC.
 
 ## Solução de problemas
 
@@ -430,20 +451,20 @@ Observação: a autenticação da tela ainda é local até a integração com os
 | `npm.ps1 não pode ser carregado` (Windows) | Política de execução do PowerShell | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, ou use o `cmd` |
 | `Cannot find module '../db/pool'` ou `'./helpers'` | Código desatualizado | `git pull` na branch certa e `npm install` |
 | `The "DB_PASSWORD" variable is not set` | Falta o `.env` | `cp .env.example .env` na raiz do projeto |
-| O container `db` sai logo: `Database is uninitialized and password option is not specified` | `DB_PASSWORD` vazio, por falta do `.env` | Crie o `.env`, rode `docker compose down` e suba de novo |
-| `address already in use` ou `port is already allocated` | A porta já está ocupada (por exemplo, MariaDB ou MySQL local) | Mude `DB_PORT` no `.env` (por exemplo, para `3307`), `docker compose down` e `docker compose up -d`. Confira o dono da porta com `sudo ss -ltnp \| grep 3306` (Linux) |
+| O container `db` sai logo: `Database is uninitialized and password option is not specified` | `DB_PASSWORD` vazio, por falta do `.env` | Crie o `.env`, rode `docker compose down` e suba com `npm run start-db` |
+| `address already in use` ou `port is already allocated` | A porta já está ocupada (por exemplo, MariaDB ou MySQL local) | Mude `DB_PORT` no `.env` (por exemplo, para `3307`), rode `docker compose down` e `npm run start-db`. Confira o dono da porta com `sudo ss -ltnp \| grep 3306` (Linux) |
 | `permission denied ... docker.sock` (Linux) | Usuário fora do grupo `docker` | `sudo usermod -aG docker $USER` e saia da sessão e entre de novo |
 | `Cannot connect to the Docker daemon` | Serviço do Docker parado | Linux: `sudo systemctl enable --now docker`. Windows e macOS: abra o Docker Desktop |
 | `docker: 'compose' is not a docker command` | Plugin do Compose ausente | Instale o `docker-compose` (Arch) ou o plugin `docker-compose-plugin` (Debian, Ubuntu e Fedora) |
 | `The container name "/db" is already in use` | Sobrou um container `db` de outro clone | `docker rm db` (se for o antigo) e suba de novo |
 | `ECONNREFUSED` no aplicativo | Banco ainda iniciando ou parado, ou porta diferente da do `.env` | `docker compose ps`, espere o `ready for connections` e confira `DB_PORT` e `DB_HOST` |
 | `Access denied for user 'root'@'localhost'` | O aplicativo está falando com outro MySQL ou MariaDB local | Confira se `DB_PORT` é a porta publicada pelo container (`docker compose ps`) |
-| `ER_ACCESS_DENIED_ERROR` com a senha certa | O banco foi criado com outra senha | [Recomece o banco do zero](#recomeçar-o-banco-do-zero) |
-| `ER_NO_SUCH_TABLE` | O `init.sql` não rodou, ou foi alterado depois | [Recomece o banco do zero](#recomeçar-o-banco-do-zero) |
+| `ER_ACCESS_DENIED_ERROR` | Usuário, senha ou servidor/porta não correspondem ao banco existente | Confira `DB_HOST`, `DB_PORT`, `DB_USER` e `DB_PASSWORD`. Alterar o `.env` não muda as credenciais de um volume já inicializado |
+| `ER_NO_SUCH_TABLE` | O app está conectado a outro schema ou o banco não foi inicializado | Confira `DB_NAME`; em volume existente, confira e aplique a migração apropriada. Só recrie o banco se puder perder os dados locais |
 | A janela não abre no Linux e o terminal cita `chrome-sandbox` ou `SUID sandbox` | Restrições do sistema ao sandbox do Chromium (podem ocorrer, por exemplo, no Ubuntu 24.04) | Consulte a [documentação do Electron](https://www.electronjs.org/docs/latest/) sobre o sandbox no Linux. Para testar apenas em desenvolvimento, `npx electron . --no-sandbox` |
 | Erros de biblioteca (GTK, NSS) ao abrir no Linux | Instalação mínima, sem bibliotecas gráficas | Instale as dependências gráficas da sua distribuição |
 | Arquivo não encontrado só no Linux | Diferença de maiúsculas e minúsculas nos nomes (o Linux diferencia, o Windows não) | Use nomes em minúsculas e confira o caminho |
-| `1 high severity vulnerability` no `npm install` | Aviso do `npm audit` | Veja `npm audit` e evite `npm audit fix --force` sem avaliar |
+| Vulnerabilidades reportadas pelo `npm audit` | Avisos nas dependências instaladas | Consulte `npm audit`; dependências de produção verificadas sem alertas. Evite `npm audit fix --force` sem avaliar |
 
 ## Ambientes validados
 
@@ -459,9 +480,18 @@ Ajude a ampliar esta tabela: se você seguir este README em um sistema limpo, ab
 
 ## Testes
 
-Ainda não há testes automatizados. Estão planejados testes unitários dos handlers (Jest), testes de integração contra o schema do MySQL e testes de ponta a ponta do aplicativo.
+`npm test` roda os testes unitários, dos handlers IPC e da ponte preload. Os
+testes de integração usam o banco configurado no `.env`; eles criam uma conta
+com e-mail aleatório, exercitam os fluxos de usuário, tarefas, calendário e
+foco, e removem essa conta ao final. Aplique as migrações antes de executá-los:
 
-Enquanto isso, valide uma instalação seguindo o roteiro de [Verificar a instalação](#6-verificar-a-instalação).
+```bash
+npm run test:integration
+```
+
+O smoke test manual do Electron e a validação nos sistemas operacionais
+indicados em [Ambientes validados](#ambientes-validados) continuam necessários
+para certificar cada ambiente.
 
 ## Como contribuir
 
@@ -469,8 +499,8 @@ Enquanto isso, valide uma instalação seguindo o roteiro de [Verificar a instal
 2. Tipos de branch e de commit: `feat`, `fix`, `docs`, `chore`, `test` e `refactor`. Exemplo de commit: `feat: adiciona listagem de notificações`.
 3. Faça commits pequenos e com mensagem clara.
 4. Abra um Pull Request para a `main` e peça revisão. A `main` deve estar sempre funcional.
-5. Ao criar ou alterar um endpoint, atualize [`docs/API.md`](docs/API.md).
-6. Mudanças no `db/init.sql` exigem recriar o banco local e devem ser avisadas ao grupo.
+5. Ao criar ou alterar um endpoint, atualize o guia correspondente em [`docs/`](docs/).
+6. Mudanças de schema devem vir com uma migração para bancos existentes; `db/init.sql` é usado em volumes novos. Avise o grupo ao alterar o schema.
 7. Não faça commit de `.env`, `node_modules` nem `db/data`.
 
 ## Roadmap
@@ -478,11 +508,11 @@ Enquanto isso, valide uma instalação seguindo o roteiro de [Verificar a instal
 - [x] Interface: tela inicial, listas com filtros, Kanban, Pomodoro, modo foco e perfil
 - [x] Banco MySQL em Docker com o schema inicial
 - [x] Handlers IPC de tarefas, calendário e usuários
-- [ ] Alinhar totalmente o código dos handlers ao schema do banco
-- [ ] Ligar a interface ao backend (login e tarefas)
+- [x] Alinhar os handlers ao schema usado pelo aplicativo
+- [x] Ligar cadastro, login, tarefas, eventos e sessões de foco ao backend
 - [ ] Aba de calendário
 - [ ] Notificações: lista no aplicativo e integração com o sistema operacional
-- [ ] Testes automatizados
+- [x] Testes unitários, de handlers, integração com MySQL e smoke test do Electron
 - [ ] Instaladores para Windows, Linux e macOS
 - [ ] Plano gratuito com anúncios e plano pago sem anúncios
 - [ ] Versão para equipes e empresas

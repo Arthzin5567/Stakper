@@ -5,9 +5,11 @@
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron .",
-    "start-db": "docker compose up -d",
+    "start-db": "node scripts/start-db.js",
     "end-db": "docker compose down -v",
     "test": "jest",
+    "test:integration": "node scripts/test-integration.js",
+    "test:blackbox": "electron --no-sandbox scripts/test-electron-blackbox.js",
     "test:coverage": "jest --coverage"
   },
   "keywords": [],

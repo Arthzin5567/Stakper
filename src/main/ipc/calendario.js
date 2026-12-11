@@ -144,7 +144,7 @@ function registerCalendarioHandlers() {
     }
 
     const [rows] = await pool.execute(
-      `SELECT ${COLUNAS_EVENTO} FROM CALENDARIO WHERE ${condicoes.join(' AND ')} ORDER BY data_inicio ASC, id_evento ASC`,
+      `SELECT ${COLUNAS_EVENTO} FROM evento_calendario WHERE ${condicoes.join(' AND ')} ORDER BY data_inicio ASC, id_evento ASC`,
       valores
     )
     return rows.map(toEvento)
@@ -154,16 +154,16 @@ function registerCalendarioHandlers() {
     const body = payload ?? {}
     const idUsuario = validarIdUsuario(body.idUsuario)
     const titulo = validarTitulo(body.titulo)
-    const descricao = validarDescricao(body.descricao)
+    const descricao = validarDescricao(body.descricao) ?? null
     const dataInicio = validarData(body.dataInicio, 'dataInicio')
     const dataFim = validarData(body.dataFim, 'dataFim', false)
     validarPeriodo(dataInicio, dataFim)
 
     const [resultado] = await pool.execute(
-      'INSERT INTO CALENDARIO (id_usuario, titulo, descricao, data_inicio, data_fim) VALUES (?, ?, ?, ?, ?)',
+      'INSERT INTO evento_calendario (id_usuario, titulo, descricao, data_inicio, data_fim) VALUES (?, ?, ?, ?, ?)',
       [idUsuario, titulo, descricao, dataInicio, dataFim]
     )
-    const [rows] = await pool.execute(`SELECT ${COLUNAS_EVENTO} FROM CALENDARIO WHERE id_evento = ?`, [resultado.insertId])
+    const [rows] = await pool.execute(`SELECT ${COLUNAS_EVENTO} FROM evento_calendario WHERE id_evento = ?`, [resultado.insertId])
     return toEvento(rows[0])
   })
 
@@ -179,7 +179,7 @@ function registerCalendarioHandlers() {
     try {
       await connection.beginTransaction()
       const [tarefas] = await connection.execute(
-        'SELECT id_tarefa FROM TAREFA WHERE id_tarefa = ? AND id_usuario = ?',
+        'SELECT id_tarefa FROM tarefa WHERE id_tarefa = ? AND id_usuario = ?',
         [idTarefa, idUsuario]
       )
       if (!tarefas.length) {
@@ -189,7 +189,7 @@ function registerCalendarioHandlers() {
       const marcadores = dias.map(() => '(?, ?)').join(', ')
       const valores = dias.flatMap((dia) => [idTarefa, dia])
       await connection.execute(
-        `INSERT IGNORE INTO TAREFA_CALENDARIO (id_tarefa, data) VALUES ${marcadores}`,
+        `INSERT IGNORE INTO tarefa_calendario (id_tarefa, data) VALUES ${marcadores}`,
         valores
       )
       await connection.commit()
@@ -212,7 +212,7 @@ function registerCalendarioHandlers() {
     }
 
     const [existentes] = await pool.execute(
-      `SELECT ${COLUNAS_EVENTO} FROM CALENDARIO WHERE id_evento = ? AND id_usuario = ?`,
+      `SELECT ${COLUNAS_EVENTO} FROM evento_calendario WHERE id_evento = ? AND id_usuario = ?`,
       [idEvento, idUsuario]
     )
     if (!existentes.length) {
@@ -226,10 +226,10 @@ function registerCalendarioHandlers() {
     validarPeriodo(dataInicio, dataFim)
 
     await pool.execute(
-      'UPDATE CALENDARIO SET titulo = ?, descricao = ?, data_inicio = ?, data_fim = ? WHERE id_evento = ? AND id_usuario = ?',
+      'UPDATE evento_calendario SET titulo = ?, descricao = ?, data_inicio = ?, data_fim = ? WHERE id_evento = ? AND id_usuario = ?',
       [titulo, descricao, dataInicio, dataFim, idEvento, idUsuario]
     )
-    const [rows] = await pool.execute(`SELECT ${COLUNAS_EVENTO} FROM CALENDARIO WHERE id_evento = ?`, [idEvento])
+    const [rows] = await pool.execute(`SELECT ${COLUNAS_EVENTO} FROM evento_calendario WHERE id_evento = ?`, [idEvento])
     return toEvento(rows[0])
   })
 
@@ -238,7 +238,7 @@ function registerCalendarioHandlers() {
     const idUsuario = validarIdUsuario(body.idUsuario)
     const idEvento = validarIdEvento(body.idEvento)
     const [resultado] = await pool.execute(
-      'DELETE FROM CALENDARIO WHERE id_evento = ? AND id_usuario = ?',
+      'DELETE FROM evento_calendario WHERE id_evento = ? AND id_usuario = ?',
       [idEvento, idUsuario]
     )
     if (resultado.affectedRows === 0) {

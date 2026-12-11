@@ -1,0 +1,9 @@
+services:
+  db:
+    # Workaround para hosts Linux cujo Docker não consegue criar interfaces veth.
+    # O tráfego do banco continua limitado ao loopback da máquina.
+    network_mode: host
+    command:
+      - --port=${DB_PORT:-3306}
+      - --bind-address=127.0.0.1
+    ports: !reset []
