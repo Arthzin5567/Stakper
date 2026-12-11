@@ -168,3 +168,20 @@ O aviso do Fontconfig durante o teste Electron não impediu a janela de carregar
 - `db/data/` aparece como diretório local não rastreado e foi preservado.
 - `src/renderer/api.js` já estava não rastreado quando o trabalho começou; foi conectado pela inclusão no HTML, sem ser reescrito como parte deste registro.
 - O relatório é um registro do trabalho e não altera nem apaga dados do banco.
+
+## 9. Revisão documental e publicação da branch
+
+Antes da publicação, `.gitignore` e `README.md` foram comparados com a estrutura e os comandos atuais:
+
+- `.gitignore` agora ignora `/db/data/`; `git check-ignore` confirmou que os arquivos locais do MySQL ficam fora do staging.
+- `.env.example` removeu variáveis `MYSQL_*` duplicadas, mantendo apenas `MYSQL_ROOT_PASSWORD` além das variáveis `DB_*` usadas pelo Compose e pelo pool.
+- O README teve corrigidos os exemplos de usuário/senhas, instruções para iniciar o Docker em Linux, referências a guias inexistentes e descrição obsoleta da autenticação.
+- As instruções deixam explícito que `init.sql` só inicializa volumes novos e que schemas existentes devem receber migrações. Foram atualizadas a árvore de arquivos e o roadmap.
+- Os links locais do README foram conferidos; todos resolvem para arquivos existentes.
+
+Sincronização e revisão Git:
+
+- `git pull --rebase origin main` concluiu sem conflitos; a branch já estava atualizada em relação a `origin/main`.
+- Commit da integração: `6475229` (`feat: integra persistencia e testes do aplicativo`).
+- PR criado e verificado como aberto, com base `main`: [#14 — Integra persistência MySQL e testes](https://github.com/Arthzin5567/Stakper/pull/14).
+- O PR foi publicado, mas não foi mesclado.
