@@ -1,9 +1,7 @@
 // =============================================================================
 // renderer.js - interface do Stakper
 //
-// A tela ainda nao usa window.stakper (IPC + MySQL). Enquanto isso, os dados
-// ficam no localStorage para sobreviver ao fechar o app. Para ligar no backend,
-// troque loadStore/saveStore e as mutacoes de tarefa pelas chamadas do preload.
+// A interface usa a API IPC do processo principal para persistir os dados.
 // =============================================================================
 
 const STORE_KEY = 'stakper:v1'
@@ -14,13 +12,12 @@ const PRIORITIES = { baixa: 'Baixa', media: 'Média', alta: 'Alta', urgente: 'Ur
 const PRIORITY_ORDER = { urgente: 0, alta: 1, media: 2, baixa: 3 }
 const STATUSES = { pendente: 'A fazer', 'em-andamento': 'Em andamento', concluida: 'Concluída' }
 const STATUS_ORDER = ['pendente', 'em-andamento', 'concluida']
+const STATUS_FROM_UI = { pendente: 'nao_iniciada', 'em-andamento': 'em_progresso', concluida: 'concluida' }
+const STATUS_TO_UI = { nao_iniciada: 'pendente', em_progresso: 'em-andamento', concluida: 'concluida', bloqueada: 'pendente', cancelada: 'pendente' }
+const apiDateLimit = (date) => date ? `${date}T12:00:00.000Z` : null
 
 // Exemplo: a agenda so vira real quando a tela usar calendario:listar.
-const AGENDA_EXEMPLO = [
-  { time: '09:00 - 10:30', title: 'Estudo de cálculo' },
-  { time: '11:00 - 12:00', title: 'Leitura de literatura' },
-  { time: '14:00 - 15:00', title: 'Revisão de biologia' }
-]
+let AGENDA_EXEMPLO = []
 
 // ---------- Utilidades ----------
 const $ = (id) => document.getElementById(id)
@@ -118,17 +115,24 @@ const defaultStore = () => ({
 const loadStore = () => {
   try {
     const raw = localStorage.getItem(STORE_KEY)
-    return raw ? { ...defaultStore(), ...JSON.parse(raw) } : defaultStore()
+    const saved = raw ? JSON.parse(raw) : {}
+    return { ...defaultStore(), focusMinutes: saved.focusMinutes || 25, breakMinutes: saved.breakMinutes || 5, view: saved.view || 'home', loggedIn: false, tasks: [], sessions: [] }
   } catch {
     return defaultStore()
   }
 }
 
 const store = loadStore()
+store.tasks = []
+store.sessions = []
+store.user = { ...store.user, ...(store.user.idUsuario ? Api.perfilLocal.get(store.user.idUsuario) : {}) }
+const apiCall = (fn, options) => Api.call(fn, options)
+const taskFromApi = (task) => ({ id: Number(task.idTarefa), title: task.titulo, description: task.descricao || '', status: STATUS_TO_UI[task.status] || 'pendente', priority: task.prioridade, folder: task.pasta || 'universidade', due: task.dataLimite ? task.dataLimite.slice(0, 10) : '' })
+const taskToApi = (task) => ({ idUsuario: store.user.idUsuario, idTarefa: Number(task.id), titulo: task.title, descricao: task.description, pasta: task.folder, status: STATUS_FROM_UI[task.status] || 'nao_iniciada', prioridade: task.priority, dataLimite: apiDateLimit(task.due) })
 
 const saveStore = () => {
   try {
-    localStorage.setItem(STORE_KEY, JSON.stringify(store))
+    localStorage.setItem(STORE_KEY, JSON.stringify({ focusMinutes: store.focusMinutes, breakMinutes: store.breakMinutes, view: store.view }))
   } catch {
     // Sem armazenamento o app continua funcionando, so nao guarda ao fechar.
   }
@@ -511,7 +515,14 @@ const showView = (name) => {
   saveStore()
 }
 
-const showApp = () => {
+const showApp = async () => {
+  const tarefas = await apiCall(() => window.stakper.tarefas.listar({ idUsuario: store.user.idUsuario }))
+  if (tarefas) store.tasks = tarefas.map(taskFromApi)
+  const sessoes = await apiCall(() => window.stakper.sessoes.listar({ idUsuario: store.user.idUsuario }))
+  if (sessoes) store.sessions = sessoes.map((session) => ({ date: session.data, minutes: Number(session.minutos) || 0 }))
+  const eventos = await apiCall(() => window.stakper.calendario.listar({ idUsuario: store.user.idUsuario }))
+  if (eventos) AGENDA_EXEMPLO = eventos.map((e) => ({ title: e.titulo, time: new Date(e.dataInicio).toLocaleString('pt-BR') }))
+  renderAgenda()
   $('auth-screen').hidden = true
   $('app').hidden = false
   renderUser()
@@ -558,7 +569,7 @@ const setAuthTab = (tab) => {
   $('tab-register').setAttribute('aria-selected', String(!isLogin))
 }
 
-const handleLogin = (event) => {
+const handleLogin = async (event) => {
   event.preventDefault()
   const email = $('login-email').value.trim()
   const password = $('login-password').value
@@ -569,10 +580,11 @@ const handleLogin = (event) => {
   ])
   if (!ok) return
 
-  // Ainda nao ha autenticacao de verdade: falta o controlador de usuarios.
-  if (email.toLowerCase() !== store.user.email.toLowerCase()) {
-    store.user = { ...store.user, email, name: email.split('@')[0], course: '', semester: '', objective: '' }
-  }
+  const usuario = await apiCall(() => window.stakper.usuarios.autenticar({ email, senha: password }), {
+    onError: (error) => { if (error.code === 'INVALID_CREDENTIALS') { setError('login-password', error.message); return true } return false }
+  })
+  if (!usuario) return
+  store.user = { ...Api.fromUsuario(usuario), ...Api.perfilLocal.get(usuario.idUsuario) }
   store.loggedIn = true
   store.view = 'home'
   saveStore()
@@ -580,7 +592,7 @@ const handleLogin = (event) => {
   showApp()
 }
 
-const handleRegister = (event) => {
+const handleRegister = async (event) => {
   event.preventDefault()
   const name = $('register-name').value.trim()
   const email = $('register-email').value.trim()
@@ -595,7 +607,10 @@ const handleRegister = (event) => {
   ])
   if (!ok) return
 
-  store.user = { ...store.user, name, email, course, semester: '', objective: '' }
+  const usuario = await apiCall(() => window.stakper.usuarios.criar({ nome: name, email, senha: password }))
+  if (!usuario) return
+  store.user = { ...Api.fromUsuario(usuario), course, semester: '', objective: '' }
+  Api.perfilLocal.set(usuario.idUsuario, store.user)
   store.tasks = []
   store.sessions = []
   store.loggedIn = true
@@ -630,7 +645,7 @@ function updateProfileDirty() {
   $('profile-dirty').hidden = !dirty
 }
 
-const handleProfileSave = (event) => {
+const handleProfileSave = async (event) => {
   event.preventDefault()
   const values = profileValues()
   const ok = validate([
@@ -639,7 +654,10 @@ const handleProfileSave = (event) => {
   ])
   if (!ok) return
 
-  store.user = { ...store.user, ...values }
+  const usuario = await apiCall(() => window.stakper.usuarios.atualizar({ idUsuario: store.user.idUsuario, nome: values.name, email: values.email }))
+  if (!usuario) return
+  store.user = { ...store.user, ...Api.fromUsuario(usuario), course: values.course, semester: values.semester, objective: values.objective }
+  Api.perfilLocal.set(store.user.idUsuario, store.user)
   saveStore()
   renderUser()
   fillProfileForm()
@@ -662,7 +680,7 @@ const openTaskDialog = (task, presetStatus) => {
   $('task-title').focus()
 }
 
-const handleTaskSubmit = (event) => {
+const handleTaskSubmit = async (event) => {
   event.preventDefault()
   const title = $('task-title').value.trim()
   if (!validate([['task-title', title ? '' : 'Dê um título para a tarefa.']])) return
@@ -677,20 +695,26 @@ const handleTaskSubmit = (event) => {
   }
 
   if (ui.editingId) {
-    Object.assign(findTask(ui.editingId), values)
+    const atualizado = await apiCall(() => window.stakper.tarefas.atualizar({ ...taskToApi({ id: ui.editingId, ...values }) }))
+    if (!atualizado) return
+    Object.assign(findTask(ui.editingId), taskFromApi(atualizado), { folder: values.folder })
     showToast('Tarefa atualizada.')
   } else {
-    store.tasks.unshift({ id: Date.now(), ...values })
+    const criada = await apiCall(() => window.stakper.tarefas.criar({ idUsuario: store.user.idUsuario, titulo: values.title, descricao: values.description, pasta: values.folder, prioridade: values.priority, dataLimite: apiDateLimit(values.due) }))
+    if (!criada) return
+    store.tasks.unshift({ ...taskFromApi(criada), folder: values.folder })
     showToast('Tarefa criada.')
   }
   $('task-dialog').close()
   commit()
 }
 
-const setTaskStatus = (id, status, withUndo) => {
+const setTaskStatus = async (id, status, withUndo) => {
   const task = findTask(id)
   if (!task || task.status === status) return
   const previous = task.status
+  const atualizado = await apiCall(() => window.stakper.tarefas.atualizar({ ...taskToApi({ ...task, status }) }))
+  if (!atualizado) return
   task.status = status
   commit()
   if (withUndo) {
@@ -704,18 +728,13 @@ const setTaskStatus = (id, status, withUndo) => {
   }
 }
 
-const deleteTask = (id) => {
+const deleteTask = async (id) => {
   const index = store.tasks.findIndex((t) => t.id === id)
   if (index < 0) return
-  const [removed] = store.tasks.splice(index, 1)
+  if (!await apiCall(() => window.stakper.tarefas.remover({ idUsuario: store.user.idUsuario, idTarefa: id }))) return
+  store.tasks.splice(index, 1)
   commit()
-  showToast('Tarefa apagada.', {
-    label: 'Desfazer',
-    run: () => {
-      store.tasks.splice(index, 0, removed)
-      commit()
-    }
-  })
+  showToast('Tarefa apagada.')
 }
 
 const clearFilters = () => {
@@ -802,9 +821,11 @@ const setTimerMode = (mode) => {
   renderTimer()
 }
 
-const recordSession = (minutes) => {
+const recordSession = async (minutes) => {
   if (minutes < 1) return
-  store.sessions.push({ date: toISODate(new Date()), minutes })
+  const registrada = await apiCall(() => window.stakper.sessoes.registrar({ idUsuario: store.user.idUsuario, minutos: minutes }))
+  if (!registrada) return
+  store.sessions.push({ date: registrada.data, minutes: registrada.minutos })
   commit()
 }
 

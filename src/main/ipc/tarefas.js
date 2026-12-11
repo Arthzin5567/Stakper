@@ -3,8 +3,9 @@ const { handle, AppError } = require('./helpers')
 
 const STATUS_VALIDOS = ['nao_iniciada', 'em_progresso', 'concluida', 'bloqueada', 'cancelada']
 const PRIORIDADES_VALIDAS = ['baixa', 'media', 'alta', 'urgente']
+const PASTAS_VALIDAS = ['universidade', 'projeto', 'pessoal']
 
-// Regras de criação. Os limites de tamanho seguem o schema da tabela TAREFA;
+// Regras de criação. Os limites de tamanho seguem o schema da tabela tarefa;
 // ajuste aqui se o tamanho das colunas for diferente.
 const PRIORIDADE_PADRAO = 'media'
 const TITULO_MAX = 150
@@ -19,7 +20,7 @@ const ORDENACOES = {
 }
 
 // Colunas usadas em todo SELECT de tarefa, para o retorno ser sempre igual.
-const COLUNAS_TAREFA = `id_tarefa, id_usuario, titulo, descricao, data_criacao,
+const COLUNAS_TAREFA = `id_tarefa, id_usuario, titulo, descricao, pasta, data_criacao,
              data_limite, prioridade, status, concluida_em, arquivada_em`
 
 // Banco usa snake_case; a API devolve camelCase (GUIA-API, seção 2).
@@ -30,6 +31,7 @@ function toTarefa(row) {
     idUsuario: row.id_usuario,
     titulo: row.titulo,
     descricao: row.descricao,
+    pasta: row.pasta,
     dataCriacao: row.data_criacao ? row.data_criacao.toISOString() : null,
     dataLimite: row.data_limite ? row.data_limite.toISOString() : null,
     prioridade: row.prioridade,
@@ -88,7 +90,7 @@ function registerTarefasHandlers() {
 
     const sql = `
       SELECT ${COLUNAS_TAREFA}
-        FROM TAREFA
+        FROM tarefa
        WHERE ${condicoes.join(' AND ')}
        ORDER BY ${ORDENACOES[ordenar]}`
 
@@ -131,6 +133,8 @@ function registerTarefasHandlers() {
     if (!PRIORIDADES_VALIDAS.includes(prioridade)) {
       throw new AppError('VALIDATION_ERROR', `Prioridade inválida. Use: ${PRIORIDADES_VALIDAS.join(', ')}`, { field: 'prioridade' })
     }
+    const pasta = body.pasta ?? 'universidade'
+    if (!PASTAS_VALIDAS.includes(pasta)) throw new AppError('VALIDATION_ERROR', 'Pasta inválida', { field: 'pasta' })
 
     let dataLimite = null
     if (body.dataLimite !== undefined && body.dataLimite !== null) {
@@ -142,14 +146,14 @@ function registerTarefasHandlers() {
     }
 
     const [resultado] = await pool.execute(
-      `INSERT INTO TAREFA (id_usuario, titulo, descricao, data_criacao, data_limite, prioridade, status, concluida_em)
-       VALUES (?, ?, ?, ?, ?, ?, 'nao_iniciada', NULL)`,
-      [idUsuario, titulo, descricao, new Date(), dataLimite, prioridade]
+      `INSERT INTO tarefa (id_usuario, titulo, descricao, pasta, data_criacao, data_limite, prioridade, status, concluida_em)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'nao_iniciada', NULL)`,
+      [idUsuario, titulo, descricao, pasta, new Date(), dataLimite, prioridade]
     )
 
     // Relê a linha recém-criada para devolver exatamente o que está no banco.
     const [rows] = await pool.execute(
-      `SELECT ${COLUNAS_TAREFA} FROM TAREFA WHERE id_tarefa = ?`,
+      `SELECT ${COLUNAS_TAREFA} FROM tarefa WHERE id_tarefa = ?`,
       [resultado.insertId]
     )
     return toTarefa(rows[0])
@@ -172,7 +176,7 @@ function registerTarefasHandlers() {
     }
 
     const [resultado] = await pool.execute(
-      'DELETE FROM TAREFA WHERE id_tarefa = ? AND id_usuario = ?',
+      'DELETE FROM tarefa WHERE id_tarefa = ? AND id_usuario = ?',
       [idTarefa, idUsuario]
     )
 
@@ -199,7 +203,7 @@ function registerTarefasHandlers() {
     }
 
     const [resultado] = await pool.execute(
-      'UPDATE TAREFA SET arquivada_em = COALESCE(arquivada_em, ?) WHERE id_tarefa = ? AND id_usuario = ?',
+      'UPDATE tarefa SET arquivada_em = COALESCE(arquivada_em, ?) WHERE id_tarefa = ? AND id_usuario = ?',
       [new Date(), idTarefa, idUsuario]
     )
     if (resultado.affectedRows === 0) {
@@ -207,9 +211,40 @@ function registerTarefasHandlers() {
     }
 
     const [rows] = await pool.execute(
-      `SELECT ${COLUNAS_TAREFA} FROM TAREFA WHERE id_tarefa = ? AND id_usuario = ?`,
+      `SELECT ${COLUNAS_TAREFA} FROM tarefa WHERE id_tarefa = ? AND id_usuario = ?`,
       [idTarefa, idUsuario]
     )
+    return toTarefa(rows[0])
+  })
+
+  handle('tarefas:atualizar', async (payload) => {
+    const body = payload ?? {}
+    const idUsuario = Number(body.idUsuario)
+    const idTarefa = Number(body.idTarefa)
+    if (!Number.isInteger(idUsuario) || idUsuario <= 0) throw new AppError('VALIDATION_ERROR', 'Id de usuário inválido', { field: 'idUsuario' })
+    if (!Number.isInteger(idTarefa) || idTarefa <= 0) throw new AppError('VALIDATION_ERROR', 'Id de tarefa inválido', { field: 'idTarefa' })
+    const [existentes] = await pool.execute(`SELECT ${COLUNAS_TAREFA} FROM tarefa WHERE id_tarefa = ? AND id_usuario = ?`, [idTarefa, idUsuario])
+    if (!existentes.length) throw new AppError('NOT_FOUND', 'Tarefa não encontrada', { field: 'idTarefa' })
+    const atual = existentes[0]
+    const titulo = body.titulo === undefined ? atual.titulo : (typeof body.titulo === 'string' ? body.titulo.trim() : '')
+    if (!titulo || titulo.length > TITULO_MAX) throw new AppError('VALIDATION_ERROR', 'Título inválido', { field: 'titulo' })
+    if (body.descricao !== undefined && body.descricao !== null && typeof body.descricao !== 'string') throw new AppError('VALIDATION_ERROR', 'Descrição inválida', { field: 'descricao' })
+    const descricao = body.descricao === undefined ? atual.descricao : (body.descricao === null ? null : (body.descricao.trim() || null))
+    if (descricao && descricao.length > DESCRICAO_MAX) throw new AppError('VALIDATION_ERROR', 'Descrição inválida', { field: 'descricao' })
+    const prioridade = body.prioridade === undefined ? atual.prioridade : body.prioridade
+    const pasta = body.pasta === undefined ? atual.pasta : body.pasta
+    const status = body.status === undefined ? atual.status : body.status
+    if (!PRIORIDADES_VALIDAS.includes(prioridade)) throw new AppError('VALIDATION_ERROR', 'Prioridade inválida', { field: 'prioridade' })
+    if (!PASTAS_VALIDAS.includes(pasta)) throw new AppError('VALIDATION_ERROR', 'Pasta inválida', { field: 'pasta' })
+    if (!STATUS_VALIDOS.includes(status)) throw new AppError('VALIDATION_ERROR', 'Status inválido', { field: 'status' })
+    let dataLimite = atual.data_limite
+    if (body.dataLimite !== undefined) {
+      dataLimite = body.dataLimite ? new Date(body.dataLimite) : null
+      if (dataLimite && Number.isNaN(dataLimite.getTime())) throw new AppError('VALIDATION_ERROR', 'Data limite inválida', { field: 'dataLimite' })
+    }
+    const concluidaEm = status === 'concluida' ? (atual.concluida_em || new Date()) : null
+    await pool.execute('UPDATE tarefa SET titulo = ?, descricao = ?, pasta = ?, prioridade = ?, status = ?, data_limite = ?, concluida_em = ? WHERE id_tarefa = ? AND id_usuario = ?', [titulo, descricao, pasta, prioridade, status, dataLimite, concluidaEm, idTarefa, idUsuario])
+    const [rows] = await pool.execute(`SELECT ${COLUNAS_TAREFA} FROM tarefa WHERE id_tarefa = ?`, [idTarefa])
     return toTarefa(rows[0])
   })
 }
