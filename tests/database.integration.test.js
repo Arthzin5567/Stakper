@@ -31,6 +31,9 @@ describe('integração com o schema MySQL configurado', () => {
          FROM evento_calendario LIMIT 0`,
       `SELECT id_sessao, inicio, duracao_real_minutos
          FROM sessao_foco LIMIT 0`,
+      `SELECT id_notificacao, id_usuario, id_tarefa, id_evento, titulo, mensagem,
+              tipo, data_agendada, data_envio, lida
+         FROM notificacao LIMIT 0`,
       `SELECT id_tarefa, data FROM tarefa_calendario LIMIT 0`
     ]
 

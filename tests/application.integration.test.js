@@ -18,6 +18,7 @@ beforeAll(async () => {
   require('../src/main/ipc/tarefas').registerTarefasHandlers()
   require('../src/main/ipc/calendario').registerCalendarioHandlers()
   require('../src/main/ipc/sessoes').registerSessoesHandlers()
+  require('../src/main/ipc/notificacoes').registerNotificacoesHandlers()
 })
 
 afterAll(async () => {
@@ -72,5 +73,26 @@ describe('fluxo IPC com MySQL real', () => {
 
     const events = await invoke('calendario:listar', { idUsuario: testUserId })
     expect(events).toMatchObject({ ok: true, data: [expect.objectContaining({ titulo: 'Evento de integração' })] })
+
+    const synchronized = await invoke('notificacoes:sincronizar', { idUsuario: testUserId })
+    expect(synchronized).toMatchObject({ ok: true, data: { tarefasCriadas: 0, eventosCriados: 1 } })
+    const notifications = await invoke('notificacoes:listar', { idUsuario: testUserId })
+    expect(notifications).toMatchObject({ ok: true, data: [
+      expect.objectContaining({ idEvento: event.data.idEvento, tipo: 'lembrete_evento', lida: false })
+    ] })
+
+    const eventNotification = notifications.data.find((item) => item.idEvento === event.data.idEvento)
+    expect(await invoke('notificacoes:marcar-lida', {
+      idUsuario: testUserId, idNotificacao: eventNotification.idNotificacao
+    })).toMatchObject({ ok: true, data: { lida: true } })
+    expect(await invoke('notificacoes:listar', {
+      idUsuario: testUserId, filtro: { somenteNaoLidas: true }
+    })).toMatchObject({ ok: true, data: [] })
+
+    const resynchronized = await invoke('notificacoes:sincronizar', { idUsuario: testUserId })
+    expect(resynchronized).toMatchObject({ ok: true, data: { eventosCriados: 0 } })
+
+    expect(await invoke('notificacoes:marcar-todas-lidas', { idUsuario: testUserId }))
+      .toMatchObject({ ok: true, data: { atualizadas: 0 } })
   })
 })

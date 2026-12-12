@@ -70,7 +70,8 @@ O projeto é desenvolvido por estudantes como parte das disciplinas de **Startup
 | Atalhos: `Ctrl + N` para nova tarefa e `Esc` para sair do modo foco | Disponível |
 | Persistência em banco MySQL | Integrada para usuários, tarefas, eventos e sessões de foco |
 | Aba de calendário com as tarefas em seus prazos | Planejada |
-| Notificações: lista no aplicativo e integração com o sistema operacional (Windows, Linux e macOS) | Planejada |
+| Central de notificações e avisos do sistema para prazos e eventos | Disponível no app; avisos do SO enquanto aberto |
+| Alertas nativos do sistema operacional (Windows, Linux e macOS) | Código integrado; Windows e macOS dependem de empacotamento/configuração do SO |
 | Plano gratuito com anúncios e plano pago sem anúncios | Planejada |
 | Versão para equipes e empresas | Ideia futura |
 
@@ -102,7 +103,7 @@ Stakper/
 │   ├── main/
 │   │   ├── main.js            # Ponto de entrada: janela e registro dos handlers
 │   │   ├── db/pool.js         # Pool de conexões do MySQL
-│   │   └── ipc/               # Handlers: tarefas, calendário, usuários, foco e helpers
+│   │   └── ipc/               # Handlers: tarefas, calendário, usuários, foco e notificações
 │   ├── preload/
 │   │   └── preload.js         # Expõe window.stakper para a tela
 │   └── renderer/
@@ -396,9 +397,9 @@ O Stakper **não integra nenhum serviço de inteligência artificial**. Por isso
 | `npm install` | Instala as dependências |
 | `npm start` | Abre o aplicativo (Electron) |
 | `npm run start-db` | Inicia o MySQL usando a configuração apropriada ao sistema |
-| `npm test` | Executa os testes unitários e de handlers |
-| `npm run test:integration` | Executa também testes de escrita/leitura no MySQL configurado |
-| `npm run test:blackbox` | Abre uma janela Electron oculta e verifica interface e preload |
+| `npm test` | Executa testes unitários dos handlers IPC, validações e preload |
+| `npm run test:integration` | Exercita persistência e sincronização de notificações no MySQL configurado |
+| `npm run test:blackbox` | Abre Electron oculto e verifica a aba e a API de notificações |
 
 ## Comunicação entre tela e backend (IPC)
 
@@ -410,6 +411,7 @@ A tela nunca acessa o banco. Ela chama funções expostas pelo preload em `windo
 | `calendario` | `listar`, `criar`, `associarTarefa`, `atualizar`, `remover` | `calendario:listar`, `calendario:criar`, `calendario:associar-tarefa`, `calendario:atualizar`, `calendario:remover` |
 | `usuarios` | `criar`, `autenticar`, `buscar`, `atualizar`, `alterarSenha`, `desativar` | `usuarios:criar`, `usuarios:autenticar`, `usuarios:buscar`, `usuarios:atualizar`, `usuarios:alterar-senha`, `usuarios:desativar` |
 | `sessoes` | `listar`, `registrar` | `sessoes:listar`, `sessoes:registrar` |
+| `notificacoes` | `sincronizar`, `listar`, `despacharPendentes`, `marcarLida`, `marcarTodasLidas`, `aoAbrir` | `notificacoes:sincronizar`, `notificacoes:listar`, `notificacoes:despachar-pendentes`, `notificacoes:marcar-lida`, `notificacoes:marcar-todas-lidas`, `notificacoes:abrir` |
 
 Toda resposta segue o mesmo formato:
 
@@ -430,7 +432,7 @@ await window.stakper.ping()
 await window.stakper.tarefas.listar({ idUsuario: 1 })
 ```
 
-Os contratos dos endpoints estão nos guias de [usuários](docs/GUIA-API-usuarios.md), [calendário](docs/GUIA-API-calendario.md) e [tarefas](docs/GUIA-API-catalogo-tarefas-listar.md). Os guias específicos de criação, remoção e arquivamento de tarefas também estão na pasta [`docs/`](docs/).
+Os contratos dos endpoints estão nos guias de [usuários](docs/GUIA-API-usuarios.md), [calendário](docs/GUIA-API-calendario.md), [notificações](docs/GUIA-API-notificacoes.md) e [tarefas](docs/GUIA-API-catalogo-tarefas-listar.md). Os guias específicos de criação, remoção e arquivamento de tarefas também estão na pasta [`docs/`](docs/).
 
 ## Segurança
 
@@ -482,8 +484,9 @@ Ajude a ampliar esta tabela: se você seguir este README em um sistema limpo, ab
 
 `npm test` roda os testes unitários, dos handlers IPC e da ponte preload. Os
 testes de integração usam o banco configurado no `.env`; eles criam uma conta
-com e-mail aleatório, exercitam os fluxos de usuário, tarefas, calendário e
-foco, e removem essa conta ao final. Aplique as migrações antes de executá-los:
+com e-mail aleatório, exercitam os fluxos de usuário, tarefas, calendário, foco
+e notificações, e removem essa conta ao final. Aplique as migrações antes de
+executá-los:
 
 ```bash
 npm run test:integration
