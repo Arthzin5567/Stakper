@@ -89,5 +89,18 @@ contextBridge.exposeInMainWorld('stakper', {
   sessoes: {
     listar: (payload) => ipcRenderer.invoke('sessoes:listar', payload),
     registrar: (payload) => ipcRenderer.invoke('sessoes:registrar', payload)
+  },
+  notificacoes: {
+    sincronizar: (payload) => ipcRenderer.invoke('notificacoes:sincronizar', payload),
+    listar: (payload) => ipcRenderer.invoke('notificacoes:listar', payload),
+    despacharPendentes: (payload) => ipcRenderer.invoke('notificacoes:despachar-pendentes', payload),
+    marcarLida: (payload) => ipcRenderer.invoke('notificacoes:marcar-lida', payload),
+    marcarTodasLidas: (payload) => ipcRenderer.invoke('notificacoes:marcar-todas-lidas', payload),
+    aoAbrir: (callback) => {
+      if (typeof callback !== 'function') return () => {}
+      const listener = (_event, payload) => callback(payload)
+      ipcRenderer.on('notificacoes:abrir', listener)
+      return () => ipcRenderer.removeListener('notificacoes:abrir', listener)
+    }
   }
 })

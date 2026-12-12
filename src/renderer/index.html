@@ -14,6 +14,8 @@
         <symbol id="i-tasks" viewBox="0 0 24 24"><path d="m4 7 2 2 3.5-4"/><path d="M13 7.5h7"/><path d="m4 16 2 2 3.5-4"/><path d="M13 16.5h7"/></symbol>
         <symbol id="i-board" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.2 4.5v15M14.8 4.5v15"/></symbol>
         <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20c1.2-3.6 4-5.5 7.5-5.5s6.300 1.900 7.500 5.500"/></symbol>
+        <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></symbol>
+        <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="15" rx="2"/><path d="M7.5 3.5v4M16.5 3.5v4M3.5 9.5h17"/></symbol>
         <symbol id="i-focus" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.500"/><path d="M12 9v4l2.500 2M9.500 2.500h5"/></symbol>
         <symbol id="i-logout" viewBox="0 0 24 24"><path d="M14 4.500H6a1.500 1.500 0 0 0-1.500 1.500v12A1.500 1.500 0 0 0 6 19.500h8"/><path d="M10.500 12H20m-3.500-3.500L20 12l-3.500 3.500"/></symbol>
         <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
@@ -117,6 +119,7 @@
           <button class="nav-item" data-view="home" type="button"><svg class="icon"><use href="#i-home"/></svg> Home</button>
           <button class="nav-item" data-view="tasks" type="button"><svg class="icon"><use href="#i-tasks"/></svg> Tarefas <span class="nav-count" id="nav-count"></span></button>
           <button class="nav-item" data-view="kanban" type="button"><svg class="icon"><use href="#i-board"/></svg> Kanban</button>
+          <button class="nav-item" data-view="notifications" type="button"><svg class="icon"><use href="#i-bell"/></svg> Notificações <span class="nav-count" id="notification-count" hidden></span></button>
           <button class="nav-item" data-view="profile" type="button"><svg class="icon"><use href="#i-user"/></svg> Perfil</button>
         </nav>
 
@@ -307,6 +310,35 @@
             </select>
           </header>
           <div class="kanban-grid" id="kanban-grid"></div>
+        </section>
+
+        <!-- NOTIFICAÇÕES -->
+        <section id="view-notifications" class="view" aria-labelledby="notifications-title">
+          <header class="page-head">
+            <div>
+              <h1 id="notifications-title">Notificações</h1>
+              <p class="muted">Acompanhe os prazos das tarefas e os compromissos da agenda.</p>
+            </div>
+            <button class="btn btn-ghost" type="button" data-action="notifications-mark-all" id="notifications-mark-all" disabled>
+              Marcar todas como lidas
+            </button>
+          </header>
+
+          <section class="card card-flush notification-panel" aria-label="Central de notificações">
+            <div class="notification-toolbar">
+              <div class="segmented notification-filters" role="group" aria-label="Filtrar notificações">
+                <button class="seg is-active" type="button" data-action="notifications-filter" data-filter="all" aria-pressed="true">Todas</button>
+                <button class="seg" type="button" data-action="notifications-filter" data-filter="unread" aria-pressed="false">Não lidas <span id="notification-unread-filter-count"></span></button>
+              </div>
+              <p class="muted" id="notifications-summary" role="status" aria-live="polite"></p>
+            </div>
+            <div id="notifications-list" class="notification-list"></div>
+            <div id="notifications-empty" class="empty notification-empty" hidden>
+              <span class="notification-empty-icon"><svg class="icon"><use href="#i-bell"/></svg></span>
+              <strong id="notifications-empty-title">Tudo em dia</strong>
+              <p class="muted" id="notifications-empty-message">Seus lembretes de tarefas e eventos aparecem aqui.</p>
+            </div>
+          </section>
         </section>
 
         <!-- PERFIL -->

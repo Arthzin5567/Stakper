@@ -23,7 +23,34 @@
 // "BrowserWindow" cria e controla janelas.
 // "ipcMain" recebe mensagens enviadas pela interface (renderer).
 // O sufixo "/main" garante que estamos importando so o que serve ao processo principal.
-const { app, BrowserWindow, ipcMain } = require('electron/main')
+const { app, BrowserWindow, ipcMain, Notification } = require('electron/main')
+app.setName('Stakper')
+if (process.platform === 'win32') {
+  // IDs estáveis são necessários para o Windows associar os Toasts ao app.
+  app.setAppUserModelId('com.stakper.desktop')
+  app.setToastActivatorCLSID('{A624D8C6-2C83-4A01-93E6-E7D82D30A101}')
+}
+
+let notificacaoPendente = null
+
+const abrirNotificacao = (payload) => {
+  const win = BrowserWindow.getAllWindows().find((window) => !window.isDestroyed())
+  if (!win) {
+    notificacaoPendente = payload
+    // No macOS, fechar a última janela não encerra o processo. Recria a janela
+    // quando o usuário abre um aviso antigo pela Central de Notificações.
+    if (app.isReady() && process.platform === 'darwin') createWindow()
+    return
+  }
+  if (win.webContents.isLoading()) {
+    notificacaoPendente = payload
+    return
+  }
+  if (win.isMinimized()) win.restore()
+  win.show()
+  win.focus()
+  win.webContents.send('notificacoes:abrir', payload)
+}
 
 // Modulo nativo do Node para montar caminhos de arquivo. Usamos ele (em vez de
 // concatenar strings com "/") porque no Windows o separador e "\" e no Linux
@@ -36,6 +63,7 @@ const { registerTarefasHandlers } = require('./ipc/tarefas')
 const { registerCalendarioHandlers } = require('./ipc/calendario')
 const { registerUsuariosHandlers } = require('./ipc/usuarios')
 const { registerSessoesHandlers } = require('./ipc/sessoes')
+const { registerNotificacoesHandlers, idDaAtivacaoWindows } = require('./ipc/notificacoes')
 
 // Funcao que cria uma janela do app. Fica separada para podermos chamar de mais
 // de um lugar (na inicializacao e quando o app for reativado no macOS).
@@ -64,6 +92,13 @@ const createWindow = () => {
     }
   })
 
+  win.webContents.once('did-finish-load', () => {
+    if (!notificacaoPendente) return
+    const payload = notificacaoPendente
+    notificacaoPendente = null
+    win.webContents.send('notificacoes:abrir', payload)
+  })
+
   // Carrega o HTML da interface dentro da janela. O caminho e relativo a raiz
   // do projeto. Se um dia o index.html mudar de pasta, ajuste aqui.
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'))
@@ -82,11 +117,20 @@ app.whenReady().then(() => {
   // estejam prontos quando a pagina fizer a primeira chamada.
   ipcMain.handle('ping', () => 'pong')
 
+  // Captura cliques em Toasts do Windows mesmo quando o app estava encerrado.
+  if (process.platform === 'win32') {
+    Notification.handleActivation(({ arguments: argumentos }) => {
+      const id = idDaAtivacaoWindows(argumentos)
+      if (id) abrirNotificacao({ idNotificacao: id })
+    })
+  }
+
   // Registra os handlers de tarefas (listar e criar) antes de abrir a janela.
   registerTarefasHandlers()
   registerCalendarioHandlers()
   registerUsuariosHandlers()
   registerSessoesHandlers()
+  registerNotificacoesHandlers({ aoAbrirNotificacao: abrirNotificacao })
 
   // Abre a primeira janela do app.
   createWindow()

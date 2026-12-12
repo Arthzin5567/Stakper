@@ -146,6 +146,10 @@ const ui = {
   customPreset: false
 }
 
+const notificationState = { items: [], filter: 'all' }
+let notificationPollingId = null
+let pendingSystemNotification = null
+
 // ---------- Consultas ----------
 const openTasks = () => store.tasks.filter((t) => t.status !== 'concluida')
 const findTask = (id) => store.tasks.find((t) => t.id === id)
@@ -344,6 +348,143 @@ const renderAgenda = () => {
   `).join('')
 }
 
+const inicioDoDia = (date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
+
+const grupoNotificacao = (iso) => {
+  const data = new Date(iso)
+  const dias = Math.round((inicioDoDia(data) - inicioDoDia(new Date())) / DAY_MS)
+  if (dias === 0) return 'Hoje'
+  if (dias === 1) return 'Amanhã'
+  if (dias > 1 && dias <= 7) return 'Próximos 7 dias'
+  if (dias > 7) return 'Mais tarde'
+  return 'Anteriores'
+}
+
+const rotuloDataNotificacao = (iso) => {
+  const data = new Date(iso)
+  const agora = new Date()
+  const dias = Math.round((inicioDoDia(data) - inicioDoDia(agora)) / DAY_MS)
+  const hora = data.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+  if (dias === 0) return `Hoje, ${hora}`
+  if (dias === 1) return `Amanhã, ${hora}`
+  if (dias === -1) return `Ontem, ${hora}`
+  return `${data.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }).replace('.', '')}, ${hora}`
+}
+
+const renderNotifications = () => {
+  const unread = notificationState.items.filter((item) => !item.lida)
+  const count = $('notification-count')
+  count.hidden = unread.length === 0
+  count.textContent = unread.length > 99 ? '99+' : String(unread.length)
+  count.setAttribute('aria-label', `${unread.length} ${unread.length === 1 ? 'não lida' : 'não lidas'}`)
+
+  $('notification-unread-filter-count').textContent = unread.length ? `(${unread.length})` : ''
+  $('notifications-mark-all').disabled = unread.length === 0
+  $('notifications-summary').textContent = unread.length
+    ? `${unread.length} ${unread.length === 1 ? 'não lida' : 'não lidas'}`
+    : 'Tudo atualizado'
+
+  $$('[data-action="notifications-filter"]').forEach((button) => {
+    const active = button.dataset.filter === notificationState.filter
+    button.classList.toggle('is-active', active)
+    button.setAttribute('aria-pressed', String(active))
+  })
+
+  const items = notificationState.filter === 'unread' ? unread : notificationState.items
+  const empty = $('notifications-empty')
+  const list = $('notifications-list')
+  if (!items.length) {
+    list.innerHTML = ''
+    empty.hidden = false
+    const somenteNaoLidas = notificationState.filter === 'unread'
+    $('notifications-empty-title').textContent = somenteNaoLidas ? 'Tudo em dia' : 'Nenhuma notificação ainda'
+    $('notifications-empty-message').textContent = somenteNaoLidas
+      ? 'Você já conferiu todos os lembretes.'
+      : 'Lembretes de tarefas com prazo e eventos da agenda aparecem aqui.'
+    return
+  }
+
+  empty.hidden = true
+  const grupos = new Map()
+  items.forEach((item) => {
+    const grupo = grupoNotificacao(item.dataAgendada)
+    if (!grupos.has(grupo)) grupos.set(grupo, [])
+    grupos.get(grupo).push(item)
+  })
+  const ordem = ['Hoje', 'Amanhã', 'Próximos 7 dias', 'Mais tarde', 'Anteriores']
+  list.innerHTML = ordem.filter((grupo) => grupos.has(grupo)).map((grupo, indice) => `
+    <section class="notification-day" aria-labelledby="notification-day-${indice}">
+      <h2 class="notification-day-title" id="notification-day-${indice}">${grupo}</h2>
+      ${grupos.get(grupo).sort((a, b) => grupo === 'Anteriores'
+        ? new Date(b.dataAgendada) - new Date(a.dataAgendada)
+        : new Date(a.dataAgendada) - new Date(b.dataAgendada)).map((item) => {
+        const evento = item.tipo === 'lembrete_evento'
+        const geral = item.tipo === 'noticia_app' || item.tipo === 'alteracao_tarefa'
+        const icone = geral ? 'bell' : evento ? 'calendar' : 'tasks'
+        const rotulo = evento ? 'Evento da agenda' : geral ? 'Atualização do aplicativo' : 'Prazo de tarefa'
+        return `
+          <article class="notification-row ${item.lida ? '' : 'is-unread'}">
+            <span class="notification-kind ${evento ? 'is-event' : geral ? 'is-general' : ''}" aria-hidden="true">
+              ${icon(icone)}
+            </span>
+            <div class="notification-main">
+              <p class="notification-title">
+                ${item.lida ? '' : '<span class="notification-dot" aria-hidden="true"></span>'}
+                <span>${esc(item.titulo)}</span>
+              </p>
+              <p class="notification-message">${esc(item.mensagem || rotulo)}</p>
+            </div>
+            <div class="notification-meta">
+              <time class="notification-date" datetime="${esc(item.dataAgendada)}">${esc(rotuloDataNotificacao(item.dataAgendada))}</time>
+              <div class="notification-actions">
+                ${item.idTarefa ? `<button class="link-btn" type="button" data-action="notification-open-task" data-id="${safeTaskId(item.idNotificacao)}" data-task-id="${safeTaskId(item.idTarefa)}">Abrir tarefa</button>` : ''}
+                ${item.lida ? '<span class="muted notification-read-label">Lida</span>' : `<button class="link-btn" type="button" data-action="notification-mark-read" data-id="${safeTaskId(item.idNotificacao)}" aria-label="Marcar ${esc(item.titulo)} como lida">Marcar como lida</button>`}
+              </div>
+            </div>
+          </article>`
+      }).join('')}
+    </section>
+  `).join('')
+}
+
+const loadNotifications = async () => {
+  const idUsuario = store.user.idUsuario
+  if (!idUsuario) return
+  await apiCall(() => window.stakper.notificacoes.sincronizar({ idUsuario }))
+  await apiCall(() => window.stakper.notificacoes.despacharPendentes({ idUsuario }))
+  const items = await apiCall(() => window.stakper.notificacoes.listar({ idUsuario }))
+  if (items) {
+    notificationState.items = items
+    renderNotifications()
+  }
+}
+
+const startNotificationPolling = () => {
+  if (notificationPollingId) clearInterval(notificationPollingId)
+  notificationPollingId = setInterval(async () => {
+    if (!store.loggedIn || !store.user.idUsuario) return
+    const payload = { idUsuario: store.user.idUsuario }
+    await apiCall(() => window.stakper.notificacoes.sincronizar(payload))
+    await apiCall(() => window.stakper.notificacoes.despacharPendentes(payload))
+  }, 60_000)
+}
+
+const openSystemNotification = async ({ idNotificacao, idTarefa }) => {
+  if (!store.loggedIn) {
+    pendingSystemNotification = { idNotificacao, idTarefa }
+    return
+  }
+  await loadNotifications()
+  const notification = notificationState.items.find((item) => Number(item.idNotificacao) === Number(idNotificacao))
+  const taskId = idTarefa || notification?.idTarefa
+  if (taskId) {
+    await openNotificationTask({ dataset: { id: String(idNotificacao), taskId: String(taskId) } })
+  } else {
+    if (notification && !notification.lida) await markNotificationRead(Number(idNotificacao))
+    showView('notifications')
+  }
+}
+
 const filteredTasks = () => {
   const { search, status, folder } = ui.filters
   return store.tasks.filter((task) => {
@@ -503,6 +644,7 @@ const commit = () => {
 
 // ---------- Navegação ----------
 const showView = (name) => {
+  const previous = store.view
   store.view = name
   $$('.view').forEach((view) => view.classList.toggle('active', view.id === `view-${name}`))
   $$('.nav-item').forEach((button) => {
@@ -513,6 +655,7 @@ const showView = (name) => {
   })
   window.scrollTo(0, 0)
   saveStore()
+  if (name === 'notifications' && previous !== name) loadNotifications()
 }
 
 const showApp = async () => {
@@ -522,6 +665,8 @@ const showApp = async () => {
   if (sessoes) store.sessions = sessoes.map((session) => ({ date: session.data, minutes: Number(session.minutos) || 0 }))
   const eventos = await apiCall(() => window.stakper.calendario.listar({ idUsuario: store.user.idUsuario }))
   if (eventos) AGENDA_EXEMPLO = eventos.map((e) => ({ title: e.titulo, time: new Date(e.dataInicio).toLocaleString('pt-BR') }))
+  await loadNotifications()
+  startNotificationPolling()
   renderAgenda()
   $('auth-screen').hidden = true
   $('app').hidden = false
@@ -529,6 +674,11 @@ const showApp = async () => {
   fillProfileForm()
   renderTasksEverywhere()
   showView(store.view || 'home')
+  if (pendingSystemNotification) {
+    const pending = pendingSystemNotification
+    pendingSystemNotification = null
+    openSystemNotification(pending)
+  }
 }
 
 const showAuth = () => {
@@ -623,6 +773,8 @@ const handleRegister = async (event) => {
 
 const logout = () => {
   if (timer.running) stopTimer()
+  if (notificationPollingId) clearInterval(notificationPollingId)
+  notificationPollingId = null
   store.loggedIn = false
   saveStore()
   setAuthTab('login')
@@ -705,6 +857,7 @@ const handleTaskSubmit = async (event) => {
     store.tasks.unshift({ ...taskFromApi(criada), folder: values.folder })
     showToast('Tarefa criada.')
   }
+  await loadNotifications()
   $('task-dialog').close()
   commit()
 }
@@ -716,6 +869,7 @@ const setTaskStatus = async (id, status, withUndo) => {
   const atualizado = await apiCall(() => window.stakper.tarefas.atualizar({ ...taskToApi({ ...task, status }) }))
   if (!atualizado) return
   task.status = status
+  await loadNotifications()
   commit()
   if (withUndo) {
     showToast(status === 'concluida' ? 'Tarefa concluída.' : 'Tarefa reaberta.', {
@@ -733,6 +887,7 @@ const deleteTask = async (id) => {
   if (index < 0) return
   if (!await apiCall(() => window.stakper.tarefas.remover({ idUsuario: store.user.idUsuario, idTarefa: id }))) return
   store.tasks.splice(index, 1)
+  await loadNotifications()
   commit()
   showToast('Tarefa apagada.')
 }
@@ -949,6 +1104,47 @@ const closeFocus = () => {
   if (focusReturn?.isConnected) focusReturn.focus()
 }
 
+const markNotificationRead = async (idNotificacao) => {
+  const result = await apiCall(() => window.stakper.notificacoes.marcarLida({
+    idUsuario: store.user.idUsuario,
+    idNotificacao
+  }))
+  if (!result) return
+  const item = notificationState.items.find((notification) => Number(notification.idNotificacao) === idNotificacao)
+  if (item) item.lida = true
+  renderNotifications()
+}
+
+const markAllNotificationsRead = async () => {
+  if (!notificationState.items.some((item) => !item.lida)) return
+  const result = await apiCall(() => window.stakper.notificacoes.marcarTodasLidas({ idUsuario: store.user.idUsuario }))
+  if (!result) return
+  notificationState.items.forEach((item) => { item.lida = true })
+  renderNotifications()
+  showToast('Todas as notificações foram marcadas como lidas.')
+}
+
+const openNotificationTask = async (button) => {
+  const idTarefa = safeTaskId(button.dataset.taskId)
+  const task = findTask(idTarefa)
+  if (!task) {
+    showToast('Esta tarefa não está mais disponível.')
+    return
+  }
+
+  const idNotificacao = safeTaskId(button.dataset.id)
+  const notification = notificationState.items.find((item) => Number(item.idNotificacao) === idNotificacao)
+  if (notification && !notification.lida) await markNotificationRead(idNotificacao)
+
+  ui.filters = { search: task.title.toLocaleLowerCase('pt-BR'), status: 'all', folder: 'all' }
+  $('task-search').value = task.title
+  $('task-status-filter').value = 'all'
+  renderFolderChips()
+  renderTable()
+  showView('tasks')
+  document.querySelector(`[data-action="edit-task"][data-id="${idTarefa}"]`)?.focus()
+}
+
 const completeFocusTask = () => {
   if (!timer.taskId) return
   const id = timer.taskId
@@ -977,6 +1173,13 @@ const ACTIONS = {
     if (task) setTaskStatus(id, task.status === 'concluida' ? 'pendente' : 'concluida', true)
   },
   'move-task': (el) => setTaskStatus(Number(el.dataset.id), el.dataset.status, false),
+  'notifications-filter': (button) => {
+    notificationState.filter = button.dataset.filter === 'unread' ? 'unread' : 'all'
+    renderNotifications()
+  },
+  'notifications-mark-all': markAllNotificationsRead,
+  'notification-mark-read': (button) => markNotificationRead(safeTaskId(button.dataset.id)),
+  'notification-open-task': openNotificationTask,
   'folder-filter': (el) => {
     ui.filters.folder = el.dataset.folder
     renderFolderChips()
@@ -993,6 +1196,7 @@ const ACTIONS = {
 }
 
 const bindEvents = () => {
+  window.stakper.notificacoes.aoAbrir(openSystemNotification)
   document.addEventListener('click', (event) => {
     const viewTarget = event.target.closest('[data-view]')
     if (viewTarget) {
